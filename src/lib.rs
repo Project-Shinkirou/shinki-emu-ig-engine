@@ -8,8 +8,16 @@ use std::{
 /// Archive evidence only. The VM revision must be confirmed independently.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Layout {
-    PackDat { scripts: u32, tx: u32, s: u32 },
-    IgaV2 { scripts: u32 },
+    PackDat {
+        scripts: u32,
+        tx: u32,
+        s: u32,
+    },
+    IgaV2 {
+        entries: u32,
+        s: u32,
+        has_start: bool,
+    },
 }
 
 fn invalid() -> io::Error {
@@ -72,22 +80,51 @@ fn iga(mut r: impl Read, len: u64) -> io::Result<Layout> {
         return Err(invalid());
     }
     let mut dir = (&mut tail).take(bytes);
-    let (mut scripts, mut last, mut end) = (0, 0, 0);
+    let mut offsets = Vec::new();
+    let mut end = 0;
     while dir.limit() > 0 {
         let name = number(&mut dir)?;
-        if (scripts == 0 && name != 0) || (scripts > 0 && name <= last) {
+        if offsets.len() >= 1_000_000 || offsets.last().map_or(name != 0, |&prev| name <= prev) {
             return Err(invalid());
         }
-        last = name;
+        offsets.push(name);
         let off = u64::from(number(&mut dir)?);
         end = end.max(off + u64::from(number(&mut dir)?));
-        scripts += 1;
     }
     let names = number(&mut tail)?;
-    if last >= names || u64::from(names) + end > tail.limit() {
+    if names > 16 * 1024 * 1024
+        || offsets.last().is_none_or(|&last| last >= names)
+        || u64::from(names) + end > tail.limit()
+    {
         return Err(invalid());
     }
-    Ok(Layout::IgaV2 { scripts })
+    // Offsets address the packed name table. Never consume bytes from the payload.
+    let entries = offsets.len() as u32;
+    offsets.push(names);
+    let mut table = tail.take(u64::from(names));
+    let mut s = 0;
+    let mut has_start = false;
+    let mut name = Vec::new();
+    for span in offsets.windows(2) {
+        let mut field = (&mut table).take(u64::from(span[1] - span[0]));
+        name.clear();
+        while field.limit() > 0 {
+            let byte = u8::try_from(number(&mut field)?).map_err(|_| invalid())?;
+            if byte == 0 || name.len() >= 4096 {
+                return Err(invalid());
+            }
+            name.push(byte);
+        }
+        if name.len() > 2 && name[name.len() - 2..].eq_ignore_ascii_case(b".s") {
+            s += 1;
+        }
+        has_start |= name.eq_ignore_ascii_case(b"start.s");
+    }
+    Ok(Layout::IgaV2 {
+        entries,
+        s,
+        has_start,
+    })
 }
 
 pub fn inspect(root: &Path) -> io::Result<Layout> {
@@ -109,7 +146,10 @@ pub fn inspect(root: &Path) -> io::Result<Layout> {
     read("system")?;
     read(if iga_mode { "bgimage" } else { "bmp" })?;
     let result = read("script")?;
-    if matches!(result, Layout::PackDat { tx: 0, s: 0, .. }) {
+    if matches!(
+        result,
+        Layout::PackDat { tx: 0, s: 0, .. } | Layout::IgaV2 { s: 0, .. }
+    ) {
         return Err(invalid());
     }
     Ok(result)
@@ -160,7 +200,38 @@ mod tests {
     #[test]
     fn valid_iga() {
         let b = v2();
-        assert_eq!(iga(&b[..], 23).unwrap(), Layout::IgaV2 { scripts: 1 });
+        assert_eq!(
+            iga(&b[..], 23).unwrap(),
+            Layout::IgaV2 {
+                entries: 1,
+                s: 0,
+                has_start: false
+            }
+        );
+    }
+    #[test]
+    fn iga_name_cannot_consume_payload() {
+        for byte in [0, 1, 254] {
+            let mut b = v2();
+            b[21] = byte;
+            assert!(iga(&b[..], 23).is_err());
+        }
+    }
+    #[test]
+    fn iga_two_names() {
+        let mut b = v2();
+        b.truncate(16);
+        b.extend([13, 1, 1, 3, 15, 3, 3, 21]);
+        b.extend(b"START.Sa.s".iter().map(|v| v * 2 + 1));
+        b.extend([0, 0]);
+        assert_eq!(
+            iga(&b[..], b.len() as u64).unwrap(),
+            Layout::IgaV2 {
+                entries: 2,
+                s: 2,
+                has_start: true
+            }
+        );
     }
     #[test]
     fn truncated() {
@@ -224,7 +295,14 @@ mod tests {
                     s: 266,
                 },
             ),
-            ("FLOWERS 春篇", Layout::IgaV2 { scripts: 89 }),
+            (
+                "FLOWERS 春篇",
+                Layout::IgaV2 {
+                    entries: 89,
+                    s: 89,
+                    has_start: true,
+                },
+            ),
         ] {
             assert_eq!(inspect(&root.join(game)).unwrap(), expected);
         }

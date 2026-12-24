@@ -23,10 +23,17 @@
 |---|---|---|---|
 |E1|脚本包 424 个 .tx 和 601 个 .s，两种后缀均被日文程序引用|程序引用 save/Config.dat 和 save/savefile%02d.sav，本地只有汉化配置和解锁数据线索|入口、指令、脚本类型关系和存档内容均未知|
 |E2|脚本包 266 个 .s，另有 263 个松散 .s|程序引用 start.s。现有 50 个 .sav，编号 00–39 和 50–59，每个 2119544 字节|松散目录与原版关系、槽位用途、恢复状态均未知|
-|O1|脚本包索引 89 项|插件 Script.dll 含 start.s 字符串。发现 Himorogi、D3D9Font、D3D9Layer、Sound 和 Movie 组件|启动顺序、实际入口、存档布局未知|
+|O1|脚本包 89 个 .s，含 start.s|插件 Script.dll 含 start.s 字符串。发现 Himorogi、D3D9Font、D3D9Layer、Sound 和 Movie 组件|启动顺序、实际入口、存档布局未知|
 
 字符串只表明引用存在。未证明程序执行到该处。格式识别不构成引擎身份断言。三个样本都含汉化相关文件，缺少独立的干净基准。未获得可直接使用的明文脚本或已验证的原版存档。未对资源保护做破解处理。
 
 ## 当前检查点
 
-Windows x64，CoreKit e1de471b。10 项测试通过，包括三作真实目录回归、合成损坏目录和稀疏槽位测试。Clippy 全目标无警告，仅指本机 Cargo targets。测试未启动游戏。未提供可加载核心，不能执行 Manager headless、原版差分、存档往返或平台验收。后续需能直接使用的脚本输入及可信原版行为记录，再按版本逐项验证。
+Windows x64，CoreKit e1de471b。12 项测试通过，包括三作真实目录回归、合成损坏目录和稀疏槽位测试。Clippy 全目标无警告，仅指本机 Cargo targets。测试未启动游戏。未提供可加载核心，不能执行 Manager headless、原版差分、存档往返或平台验收。后续需能直接使用的脚本输入及可信原版行为记录，再按版本逐项验证。
+
+## 外部证据与适用范围
+
+- [GARbro PACKDAT](https://github.com/morkt/GARbro/blob/b09ee4570ccb1daf6ac56710ee8934dc0b8baeb0/ArcFormats/ArcPACKDAT.cs#L52-L78) 与 E1、E2 的 48 字节索引记录一致。[IG_tools 统计](https://github.com/lennylxx/IG_tools#script-file-s-count-table) 分别列出 601 与 266 个 .s。E1 的 424 个 .tx 单独统计，不能当成另 424 个已知脚本。
+- [GARbro IGA](https://github.com/morkt/GARbro/blob/b09ee4570ccb1daf6ac56710ee8934dc0b8baeb0/ArcFormats/Noesis/ArcIGA.cs#L46-L80) 区分索引、名称表与数据区。O1 中八包名称均为单字节打包值。实际回归检查脚本、背景和系统包。其他变体的多字节名称偏移单位尚未验证，头部字段值 2 仅限定本次样本范围。
+- [GARbro 格式表](https://github.com/morkt/GARbro/blob/b09ee4570ccb1daf6ac56710ee8934dc0b8baeb0/docs/supported.html#L1966) 把 IGA0 列在 Noesis 名下，不能据此推断 Omega 指令语义。[arc_unpacker #173](https://github.com/vn-tools/arc_unpacker/issues/173) 报告同名海外版使用不同封装，仅作为发行版差异线索。
+- O1 目录扩展名统计为背景 160 BMP，前景 1576 PNG 和 29 BMP，系统 80 PNG 和 11 BMP，背景音乐 20、音效 95、语音 7360 个 OGG，视频 1 个 MPG。仅为 SDK 媒体测试选型提供依据，未验证实际编码和播放。
