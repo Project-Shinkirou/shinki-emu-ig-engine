@@ -37,3 +37,17 @@ Windows x64，CoreKit e1de471b。12 项测试通过，包括三作真实目录�
 - [GARbro IGA](https://github.com/morkt/GARbro/blob/b09ee4570ccb1daf6ac56710ee8934dc0b8baeb0/ArcFormats/Noesis/ArcIGA.cs#L46-L80) 区分索引、名称表与数据区。O1 中八包名称均为单字节打包值。实际回归检查脚本、背景和系统包。其他变体的多字节名称偏移单位尚未验证，头部字段值 2 仅限定本次样本范围。
 - [GARbro 格式表](https://github.com/morkt/GARbro/blob/b09ee4570ccb1daf6ac56710ee8934dc0b8baeb0/docs/supported.html#L1966) 把 IGA0 列在 Noesis 名下，不能据此推断 Omega 指令语义。[arc_unpacker #173](https://github.com/vn-tools/arc_unpacker/issues/173) 报告同名海外版使用不同封装，仅作为发行版差异线索。
 - O1 目录扩展名统计为背景 160 BMP，前景 1576 PNG 和 29 BMP，系统 80 PNG 和 11 BMP，背景音乐 20、音效 95、语音 7360 个 OGG，视频 1 个 MPG。仅为 SDK 媒体测试选型提供依据，未验证实际编码和播放。
+
+## VM 实验记录
+
+候选解释器位于 src/vm.rs。输入是已可直接读取的指令流，调用方明确指定版本。根据 [IG_tools 指令布局](https://github.com/lennylxx/IG_tools/blob/master/igscript/igscript.cpp) 和 [FlowerScript 指令描述](https://github.com/shimamura-sakura/FlowerScript/blob/master/iglib/flowerscript.py) 独立实现。前者是翻译工具，后者列出的样本是夏篇和冬篇。二者都不能证明三作原版的执行语义。
+
+|候选编号|适用范围|合成证据|原版缺口|
+|---|---|---|---|
+|0400、0402、080D|Epsilon、Omega|Epsilon 跳转、对白暂停、确认和切换；Omega 循环预算|文本模式、目标基址、切换状态继承|
+|0804、0805、080E|Omega|有符号加法、溢出拒绝、分段计时|溢出规则、初始值、时钟|
+|041C、081D、041B、0401|Omega|选择暂停、无效输入、两条分支、终止|选项状态写回、结束行为|
+
+严格解析整段输入，跳转必须落在指令边界。未知模式不跳过。合成内存快照不等于原版存档。未实测的原版指令仍为未通过。
+
+Windows x64 共 17 项测试通过（原有 12 项及 VM 5 项）。E2 松散脚本 263 个均在偏移 0 出现不支持的指令或模式，进入执行 0 个。E1、O1 未发现松散 .s。此结果不能断言输入加密、损坏或缺失。当前无法验证三作真实入口，未执行 Manager headless。真实游戏运行、双向存档和通关验收仍为零。
