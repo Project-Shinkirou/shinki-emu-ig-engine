@@ -1,0 +1,8 @@
+[package]
+name = "ig-engine"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922", default-features = false, features = ["archive"] }
