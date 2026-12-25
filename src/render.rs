@@ -117,6 +117,31 @@ fn local_font(chinese: bool) -> Result<roukaku_text::PackagedFont, String> {
         )
         .map_err(|error| error.to_string());
     }
+    #[cfg(ig_bundled_fonts)]
+    {
+        let (family, bytes) = if chinese {
+            (
+                "Noto Sans SC",
+                include_bytes!(concat!(env!("OUT_DIR"), "/NotoSansSC-Variable.ttf")).as_slice(),
+            )
+        } else {
+            (
+                "Noto Sans JP",
+                include_bytes!(concat!(env!("OUT_DIR"), "/NotoSansJP-Variable.ttf")).as_slice(),
+            )
+        };
+        packaged_font(
+            "asset:/bundled/cjk",
+            family,
+            0,
+            "OFL-1.1",
+            "cpu",
+            PROFILE,
+            bytes.to_vec(),
+        )
+        .map_err(|error| error.to_string())
+    }
+    #[cfg(not(ig_bundled_fonts))]
     Err("no supported local CJK font installed".into())
 }
 

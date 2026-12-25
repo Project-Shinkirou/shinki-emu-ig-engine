@@ -1,5 +1,5 @@
 {
-  "display_name": "System Epsilon / System Omega",
+  "display_name": "Shinki IG Engine",
   "android_context": "optional",
   "implementations": [
     {"plugin_id": "shinki.emu.system-epsilon", "family_id": "system-epsilon"},

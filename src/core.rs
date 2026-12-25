@@ -93,7 +93,7 @@ static CONFIGURATION: Configuration = Configuration([abi::ConfigField {
 fn descriptor(index: usize) -> abi::Descriptor {
     let router = index == ROUTER;
     let name = if router {
-        bytes("System Epsilon / System Omega")
+        bytes("Shinki IG Engine")
     } else {
         NAMES[index]
     };

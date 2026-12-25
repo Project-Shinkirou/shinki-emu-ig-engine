@@ -1,2 +1,9 @@
 repo = "https://github.com/Project-Shinkirou/shinki-emu-ig-engine"
 plugin_id = "shinki.emu.ig-engine"
+
+[ohos]
+producer = "ig-engine"
+library_package = "ig-engine"
+
+[ohos.targets]
+aarch64-unknown-linux-ohos = { soname = "libshinki_emu_ig_engine.so", workflow = true }

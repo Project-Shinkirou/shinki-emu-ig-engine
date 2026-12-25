@@ -1,4 +1,4 @@
-# ig-engine
+# Shinki IG Engine
 
 `ig-engine` 生成一个动态库，通过 `MultiCoreV1` 注册 `system-epsilon` 和 `system-omega`。两个引擎 crate 分别处理版本识别和指令差异，`ig-resources` 提供资源读取，根 crate 提供宿主会话和公共 VM。当前尚未通过全路线验收。详见 [开发进度与覆盖记录](docs/coverage/index.md) 和 [静态分析与测试交接](docs/coverage/qa.md)。
 
@@ -11,6 +11,12 @@ cargo run --locked --example inspect -- "游戏根目录"
 ```
 
 本地样本检查需要将 `IG_GAME_ROOT` 指向三作所在的父目录。仅做静态检查时，按 [测试交接](docs/coverage/qa.md) 选择离线用例，不要批量启用所有忽略测试。请保持游戏、存档和原始跟踪记录在仓库外。
+
+## 构建与发布
+
+原生发行包使用 CoreKit 的 `.shinki/core-ci.py`。Windows x64、Linux x64、macOS 双架构和 Android 双架构使用 `standalone`。iOS 真机与 OpenHarmony ARM64 使用 `signed-input`，需另行组装和签名。构建矩阵与正式下载清单以实际发布的产物为准。当前运行时依赖文件系统和本地工作线程，尚未接入 Web 宿主。
+
+Windows 优先使用系统字体。其他目标通过发布入口从 Cargo 锁定的 CoreKit 获取 Noto Sans JP 和 SC，校验摘要后作为缺少系统字体时的回退，包内附带 [OFL 许可](.shinki/OFL-NotoSans.txt)。直接运行 Cargo 时需自行提供系统字体。核心将 PCM 交给宿主播放，仅使用 SDK 的 `audio-converter` 转换采样率。
 
 ## 实验性 VM
 
