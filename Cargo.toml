@@ -1,8 +1,38 @@
+[workspace]
+members = ["crates/ig-resources", "crates/system-epsilon", "crates/system-omega"]
+default-members = [".", "crates/ig-resources", "crates/system-epsilon", "crates/system-omega"]
+resolver = "3"
+
 [package]
 name = "ig-engine"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/Project-Shinkirou/shinki-emu-ig-engine"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[workspace.dependencies]
+ig-resources = { path = "crates/ig-resources" }
+shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "d6606c3ba475ada1dc6947c883eb70a29b8c57e4" }
+shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "d6606c3ba475ada1dc6947c883eb70a29b8c57e4", default-features = false, features = ["archive"] }
 
 [dependencies]
-shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922", default-features = false, features = ["archive"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+blake3 = "1.8"
+encoding_rs = "0.8"
+roukaku-media-core = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "ff990a944414a4a518163dea42ac31315f1ade55" }
+roukaku-text = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "ff990a944414a4a518163dea42ac31315f1ade55" }
+ig-resources.workspace = true
+system-epsilon = { path = "crates/system-epsilon" }
+system-omega = { path = "crates/system-omega" }
+shinki-emu-abi = { workspace = true, features = ["diagnostic-bridge"] }
+shinki-emu-sdk = { workspace = true, features = [
+    "cache", "runtime", "storage", "text", "image", "audio", "video",
+    "device-audio", "gpu-render",
+] }
+
+[build-dependencies]
+shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "d6606c3ba475ada1dc6947c883eb70a29b8c57e4" }

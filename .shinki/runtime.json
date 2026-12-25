@@ -1,0 +1,8 @@
+{
+  "display_name": "System Epsilon / System Omega",
+  "android_context": "optional",
+  "implementations": [
+    {"plugin_id": "shinki.emu.system-epsilon", "family_id": "system-epsilon"},
+    {"plugin_id": "shinki.emu.system-omega", "family_id": "system-omega"}
+  ]
+}

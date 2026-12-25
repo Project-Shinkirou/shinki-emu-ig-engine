@@ -1,8 +1,8 @@
 # ig-engine
 
-System Epsilon 和 System Omega 的只读格式检查库和实验性脚本解释器。当前没有可加载的游戏核心。详见 [覆盖记录](docs/coverage/index.md)。
+`ig-engine` 生成一个动态库，通过 `MultiCoreV1` 注册 `system-epsilon` 和 `system-omega`。两个引擎 crate 分别处理版本识别和指令差异，`ig-resources` 提供资源读取，根 crate 提供宿主会话和公共 VM。当前尚未通过全路线验收。详见 [开发进度与覆盖记录](docs/coverage/index.md) 和 [静态分析与测试交接](docs/coverage/qa.md)。
 
-使用 Manager 锁定的 CoreKit SDK 限制文件访问范围。检查脚本、系统和背景图包的目录结构，不读取脚本正文。Epsilon 存档清单只返回配置文件大小和实际存在的槽号、文件大小。
+`inspect` 只检查脚本、系统和背景图包索引，不缓存脚本正文。运行时优先读取 `script/` 下的同名脚本，文件存在但无效时直接报错。检查工具只读；运行时已接入存档与进度写入。测试时使用独立副本和私有存档目录。
 
 ```powershell
 cargo test --locked
@@ -10,8 +10,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo run --locked --example inspect -- "游戏根目录"
 ```
 
-仅本地三作回归需要把 IG_GAME_ROOT 指向含三作目录的父目录，然后运行 cargo test --locked local_samples -- --ignored。请保持游戏、存档和原始跟踪记录在仓库外。
+本地样本检查需要将 `IG_GAME_ROOT` 指向三作所在的父目录。仅做静态检查时，按 [测试交接](docs/coverage/qa.md) 选择离线用例，不要批量启用所有忽略测试。请保持游戏、存档和原始跟踪记录在仓库外。
 
 ## 实验性 VM
 
-运行 cargo test --locked --test vm 验证合成指令流。使用 cargo run --locked --example check_scripts -- epsilon "脚本目录" 检查松散 .s 文件，Omega 候选布局使用 omega。检查器仅运行到第一个事件或执行预算耗尽，不启动游戏、不输出正文、不写入存档。详见覆盖记录中的版本限制。
+`cargo test --locked --test vm` 验证合成指令流。`cargo run --locked --example check_scripts -- E2 "游戏根目录" --archive script.dat` 只解析包内脚本，不执行指令。E1 使用 `E1` 和 `script.dat`，O1 使用 `O1` 和 `script.iga`。省略 `--archive` 时传入原生松散脚本目录，检查器运行至首个事件或预算耗尽。`parsed` 代表记录边界可识别，不代表全部指令可执行。诊断使用脚本序号和偏移，不输出正文。
