@@ -1,6 +1,6 @@
 //! check_scripts E1|E2|O1 ROOT [--archive NAME]. Archive entries are only parsed.
-use ig_engine::Archive;
-use ig_engine::vm::{Dialect, Event, Program};
+use shinki_emu_ig_engine::Archive;
+use shinki_emu_ig_engine::vm::{Dialect, Event, Program};
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 use std::path::PathBuf;

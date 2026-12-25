@@ -1,4 +1,4 @@
-use ig_engine::vm::{Dialect::*, Event, Input, Program};
+use shinki_emu_ig_engine::vm::{Dialect::*, Event, Input, Program};
 
 #[test]
 fn epsilon_dialogue_and_transfer() {
@@ -357,7 +357,7 @@ fn choice_progress_is_written_only_after_valid_confirmation() {
 
 #[test]
 fn e1_page_fade_consumes_the_full_duration_operand() {
-    use ig_engine::vm::Presentation;
+    use shinki_emu_ig_engine::vm::Presentation;
     use system_epsilon::layers::Command;
     let code = [
         0x4c, 4, 0, 0, 0x4d, 8, 0, 0, 0xb8, 0x0b, 0, 0, 0, 4, 0, 1, b'x',
@@ -1082,7 +1082,7 @@ fn omega_lists_keep_order_and_independent_dirty_bits() {
     let p = Program::parse(O1, 1, &code).unwrap();
     let mut vm = p.start();
     assert_eq!(vm.run(11), Ok(Event::Text(0, b"a")));
-    let capture = |vm: &ig_engine::vm::Vm<'_, '_>| {
+    let capture = |vm: &shinki_emu_ig_engine::vm::Vm<'_, '_>| {
         vm.capture_omega(b"a.s", b"", [2026, 5, 7, 13, 42, 51])
             .unwrap()
     };

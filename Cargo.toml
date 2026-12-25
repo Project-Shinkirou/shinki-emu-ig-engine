@@ -5,13 +5,14 @@ resolver = "3"
 
 [package]
 name = "ig-engine"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 publish = false
 license = "GPL-3.0-only"
 repository = "https://github.com/Project-Shinkirou/shinki-emu-ig-engine"
 
 [lib]
+name = "shinki_emu_ig_engine"
 crate-type = ["rlib", "cdylib"]
 
 [workspace.dependencies]
