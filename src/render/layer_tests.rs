@@ -38,6 +38,10 @@ fn actor_uses_center_and_sheet_cell_without_mutating_base() {
     });
     let background = solid(3, 1, BLACK);
     planes.pending = Some(background.clone());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        planes.pending_plan = Some(gpu::Plan::background(&background).bind(&background));
+    }
     planes.actors[2] = Some(Actor {
         name: b"actor.bmp".to_vec(),
         body: solid(2, 1, [40, 0, 0, 255]),
@@ -46,6 +50,17 @@ fn actor_uses_center_and_sheet_cell_without_mutating_base() {
     assert!(planes.place(2, 10, 2, 0).is_err());
     assert_eq!(planes.layer(1).unwrap(), &background);
     planes.place(2, 9, 2, 0).unwrap();
+    #[cfg(not(target_arch = "wasm32"))]
+    assert_eq!(
+        planes
+            .pending_plan
+            .as_ref()
+            .unwrap()
+            .plan(planes.layer(1).unwrap())
+            .unwrap()
+            .sprite_count(),
+        3
+    );
     assert_eq!(
         planes.layer(1).unwrap().rgba8.as_slice(),
         &[0, 0, 0, 255, 40, 0, 0, 255, 0, 50, 0, 255]

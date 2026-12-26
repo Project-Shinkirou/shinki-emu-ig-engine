@@ -182,6 +182,19 @@ impl Renderer {
                     viewport(self.planes.layer(*layer)?, to[0].into(), to[1].into())
                 }
             };
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Operation::Present { effect, .. } = &state.operation {
+                self.planes.front_plan = self.planes.pending_plan.take().and_then(|snapshot| {
+                    if *effect == 3 {
+                        return None;
+                    }
+                    Some(
+                        snapshot
+                            .take_for(self.planes.pending.as_ref()?)?
+                            .bind(&result),
+                    )
+                });
+            }
             if matches!(state.operation, Operation::Pan { layer: 2, .. }) {
                 self.planes.secondary = None;
             } else {

@@ -26,6 +26,14 @@ struct Actor {
 
 pub(super) struct Planes {
     pub(super) front: TextureFrame,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) record: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) front_plan: Option<gpu::Snapshot>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_plan: Option<gpu::Snapshot>,
+    #[cfg(not(target_arch = "wasm32"))]
+    base_plan: Option<gpu::Snapshot>,
     pending: Option<TextureFrame>,
     empty_source: bool,
     empty_actors: [bool; 15],
@@ -115,6 +123,14 @@ impl Planes {
     pub(super) fn new(size: Extent) -> Self {
         Self {
             front: solid(size.width, size.height, BLACK),
+            #[cfg(not(target_arch = "wasm32"))]
+            record: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            front_plan: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_plan: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            base_plan: None,
             pending: None,
             empty_source: false,
             empty_actors: [false; 15],
@@ -207,6 +223,11 @@ impl Planes {
         } else {
             None
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let plan = self
+            .pending_plan
+            .take()
+            .and_then(|snapshot| snapshot.take_for(dst));
         let pixels = dst.rgba8.make_mut_for_update();
         blit(
             pixels,
@@ -219,6 +240,26 @@ impl Planes {
         self.placement[usize::from(layer)] = Some([center, top]);
         if let Some((sheet, crop, at)) = face {
             blit(pixels, dst.width, at, sheet, crop, true);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(mut plan) = plan {
+            plan.sprite(
+                &actor.body,
+                None,
+                RectI::new(x, y, actor.body.width, actor.body.height),
+                1.,
+                BlendMode::Alpha,
+            );
+            if let Some((sheet, crop, [left, top])) = face {
+                plan.sprite(
+                    sheet,
+                    Some(crop),
+                    RectI::new(left, top, crop.width, crop.height),
+                    1.,
+                    BlendMode::Alpha,
+                );
+            }
+            self.pending_plan = Some(plan.bind(dst));
         }
         Ok(())
     }
@@ -335,30 +376,37 @@ impl Renderer {
         Ok(Some(texture))
     }
 
-    fn framed(&mut self, image: &TextureFrame) -> Result<TextureFrame, String> {
+    fn framed(
+        &mut self,
+        image: &TextureFrame,
+        #[cfg(not(target_arch = "wasm32"))] mut plan: Option<&mut gpu::Plan>,
+    ) -> Result<TextureFrame, String> {
         let band = self.bitmap("system", b"obi.bmp")?;
         let mut pixels = image.rgba8.as_slice().to_vec();
-        blit(&mut pixels, image.width, [0, 0], &band, rect(&band), true);
+        let mut overlay = |frame: &TextureFrame, at: [i32; 2], crop: RectI| {
+            blit(&mut pixels, image.width, at, frame, crop, true);
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(plan) = plan.as_deref_mut() {
+                plan.sprite(
+                    frame,
+                    Some(crop),
+                    RectI::new(at[0], at[1], crop.width, crop.height),
+                    1.,
+                    BlendMode::Alpha,
+                );
+            }
+        };
+        overlay(&band, [0, 0], rect(&band));
         if (1..30).contains(&self.planes.day) {
             let day = i32::from(self.planes.day - 1);
             let large = self.bitmap("system", b"day.bmp")?;
             let small = self.bitmap("system", b"day2.bmp")?;
-            blit(
-                &mut pixels,
-                image.width,
-                [6, 16],
+            overlay(
                 &large,
+                [6, 16],
                 RectI::new(day / 10 * 150, day % 10 * 30, 150, 30),
-                true,
             );
-            blit(
-                &mut pixels,
-                image.width,
-                [20, 45],
-                &small,
-                RectI::new(0, day * 12, 65, 12),
-                true,
-            );
+            overlay(&small, [20, 45], RectI::new(0, day * 12, 65, 12));
         }
         TextureFrame::from_vec(image.width, image.height, pixels).map_err(|e| e.to_string())
     }
@@ -484,7 +532,12 @@ impl Renderer {
     }
 
     pub(crate) fn current_frame(&self) -> Arc<Vec<u8>> {
-        Arc::new(self.planes.front.rgba8.as_slice().to_vec())
+        let pixels = Arc::new(self.planes.front.rgba8.as_slice().to_vec());
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(gpu) = &self.gpu {
+            gpu.current(&pixels, self.planes.front_plan.as_ref(), &self.planes.front);
+        }
+        pixels
     }
 
     pub(crate) fn cancel_notice(&mut self) {
@@ -587,10 +640,32 @@ impl Renderer {
                     self.slots.fill(None);
                     return Ok(None);
                 };
+                #[cfg(not(target_arch = "wasm32"))]
+                let mut plan = self.planes.record.then(|| gpu::Plan::background(&frame));
                 if framed && self.dialect == Dialect::E2 {
-                    frame = self.framed(&frame)?;
+                    frame = self.framed(
+                        &frame,
+                        #[cfg(not(target_arch = "wasm32"))]
+                        plan.as_mut(),
+                    )?;
                 }
                 self.planes.background(layer, frame)?;
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(plan) = plan {
+                    match layer {
+                        0 => self.planes.front_plan = Some(plan.bind(&self.planes.front)),
+                        1 => {
+                            self.planes.base_plan = self
+                                .planes
+                                .base
+                                .as_ref()
+                                .map(|image| plan.clone().bind(image));
+                            self.planes.pending_plan =
+                                self.planes.pending.as_ref().map(|image| plan.bind(image));
+                        }
+                        _ => {}
+                    }
+                }
                 self.slots.fill(None);
             }
             Command::Restore { reload } => {
@@ -600,6 +675,13 @@ impl Renderer {
                 };
                 self.planes.empty_source = false;
                 self.planes.pending = Some(base.clone());
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.planes.pending_plan = self.planes.base_plan.clone();
+                    if reload {
+                        self.planes.front_plan = self.planes.base_plan.clone();
+                    }
+                }
                 if reload {
                     self.planes.front = base;
                     return Ok(Some(self.current_frame()));
@@ -703,6 +785,14 @@ impl Renderer {
                     .as_mut()
                     .ok_or("window without prepared scene")?;
                 self.planes.base = Some(dst.clone());
+                #[cfg(not(target_arch = "wasm32"))]
+                let plan = {
+                    self.planes.base_plan = self.planes.pending_plan.clone();
+                    self.planes
+                        .pending_plan
+                        .take()
+                        .and_then(|snapshot| snapshot.take_for(dst))
+                };
                 blit(
                     dst.rgba8.make_mut_for_update(),
                     dst.width,
@@ -711,6 +801,11 @@ impl Renderer {
                     rect(&window),
                     true,
                 );
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(mut plan) = plan {
+                    plan.sprite(&window, None, rect(&window), 1., BlendMode::Alpha);
+                    self.planes.pending_plan = Some(plan.bind(dst));
+                }
             }
             Command::ClearPage => {
                 self.reset_vertical();

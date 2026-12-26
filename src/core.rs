@@ -107,6 +107,16 @@ fn descriptor(index: usize) -> abi::Descriptor {
         },
         plugin_id: if router { PACKAGE } else { row.plugin_id },
         version: bytes(VERSION),
+        #[cfg(not(target_arch = "wasm32"))]
+        behavior: Some(abi::behaviors!(
+            abi::CAP_CPU_SURFACE => 1,
+            abi::CAP_TEXT_HOOK => 1,
+            abi::CAP_ASYNC_TEXT => 1,
+            abi::CAP_RENDER_EXTENT => 1,
+            abi::GPU_SCENE_SERVICE => 1,
+            abi::ASSET_UPSCALE_SERVICE => 1,
+        )),
+        #[cfg(target_arch = "wasm32")]
         behavior: Some(
             abi::behaviors!(abi::CAP_CPU_SURFACE => 1, abi::CAP_TEXT_HOOK => 1, abi::CAP_ASYNC_TEXT => 1),
         ),
@@ -120,6 +130,21 @@ fn descriptor(index: usize) -> abi::Descriptor {
         configuration_count: CONFIGURATION.0.len(),
         display_name: name,
         family_name: name,
+        #[cfg(not(target_arch = "wasm32"))]
+        render: abi::RenderExtentSupport {
+            min: abi::Extent {
+                width: 320,
+                height: 180,
+            },
+            max: abi::Extent {
+                width: 4096,
+                height: 4096,
+            },
+            default: abi::Extent::default(),
+            flags: abi::RENDER_PRESERVE_ASPECT,
+            reserved: 0,
+        },
+        #[cfg(target_arch = "wasm32")]
         render: abi::RenderExtentSupport::default(),
     }
 }
@@ -213,13 +238,14 @@ unsafe extern "C" fn open<const I: usize>(
             return Err(abi::INVALID_ARGUMENT);
         }
         let req = unsafe { &*request };
-        if !req.host.header.accepts::<abi::HostServices>()
-            || req.session_epoch == 0
-            || req.render_extent != abi::Extent::default()
-        {
+        if !req.host.header.accepts::<abi::HostServices>() || req.session_epoch == 0 {
             return Err(abi::INVALID_ARGUMENT);
         }
-        let entries = unsafe { shinki_emu_sdk::native::config_entries(descriptor(I), req) }?;
+        let descriptor = descriptor(I);
+        descriptor
+            .render
+            .validate_request(!cfg!(target_arch = "wasm32"), req.render_extent)?;
+        let entries = unsafe { shinki_emu_sdk::native::config_entries(descriptor, req) }?;
         let mut save_root = None;
         for entry in entries {
             if let ("save_root", shinki_emu_sdk::runtime::ConfigValue::String(path)) =
@@ -401,5 +427,54 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn both_ig_implementations_advertise_their_actual_render_path() {
+    for index in 0..=ROUTER {
+        let d = descriptor(index);
+        unsafe { d.validate() }.unwrap();
+        for key in [
+            abi::CAP_CPU_SURFACE,
+            abi::CAP_TEXT_HOOK,
+            abi::CAP_ASYNC_TEXT,
+        ] {
+            assert!(unsafe { d.supports(key, 1) }.unwrap());
+        }
+        for key in [
+            abi::CAP_RENDER_EXTENT,
+            abi::GPU_SCENE_SERVICE,
+            abi::ASSET_UPSCALE_SERVICE,
+        ] {
+            assert_eq!(
+                unsafe { d.supports(key, 1) }.unwrap(),
+                !cfg!(target_arch = "wasm32")
+            );
+        }
+        let supported = !cfg!(target_arch = "wasm32");
+        assert_eq!(
+            d.render
+                .validate_request(
+                    supported,
+                    abi::Extent {
+                        width: 3840,
+                        height: 2160
+                    }
+                )
+                .is_ok(),
+            supported
+        );
+        assert!(
+            d.render
+                .validate_request(
+                    supported,
+                    abi::Extent {
+                        width: 3840,
+                        height: 0
+                    }
+                )
+                .is_err()
+        );
     }
 }

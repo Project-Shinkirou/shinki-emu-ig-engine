@@ -35,5 +35,9 @@ shinki-emu-sdk = { workspace = true, features = [
     "audio-converter",
 ] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+shinki-emu-sdk = { workspace = true, features = ["gpu-render"] }
+roukaku-platform = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "ff990a944414a4a518163dea42ac31315f1ade55" }
+
 [build-dependencies]
 shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58c45a6cea4fc0e937c036cde498be9bc2026dd7" }

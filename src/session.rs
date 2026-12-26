@@ -68,7 +68,40 @@ struct Shared {
     published: Mutex<Option<Published>>,
 }
 
+// GPU targets are owned and destroyed on the script worker, never across threads.
+struct Worker {
+    shared: Arc<Shared>,
+    #[cfg(not(target_arch = "wasm32"))]
+    gpu: Option<render::gpu::Hosted>,
+}
+
+impl std::ops::Deref for Worker {
+    type Target = Shared;
+    fn deref(&self) -> &Shared {
+        &self.shared
+    }
+}
+
+impl Worker {
+    fn hosted(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.gpu.is_some();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    fn renderer(&self, game: &Game) -> Result<Renderer, String> {
+        let renderer = Renderer::new(&game.root, game.dialect)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(gpu) = &self.gpu {
+            return Ok(renderer.with_output(gpu));
+        }
+        Ok(renderer)
+    }
+}
+
 struct Session {
+    hosted: bool,
     callback: Option<abi::CallbackV1>,
     replies: menu::Replies,
     shared: Arc<Shared>,
@@ -108,7 +141,17 @@ pub(crate) unsafe fn open(
 ) -> Result<abi::OpenResult, String> {
     let size = render::extent(game.dialect);
     let extent = Extent2D::new(size.width, size.height);
-    let canvas = StageCanvas::new(extent, extent).map_err(|_| "invalid stage extent")?;
+    let raster = match request.render_extent {
+        abi::Extent {
+            width: 0,
+            height: 0,
+        } => extent,
+        value => Extent2D::new(value.width, value.height),
+    };
+    let canvas = StageCanvas::new(extent, raster).map_err(|_| "invalid stage extent")?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let host = unsafe { shinki_emu_sdk::gpu_scene::GpuSceneHost::from_request(request) }
+        .map_err(|_| "invalid GPU scene service")?;
     let surface = abi::SurfaceInfo {
         kind: abi::SURFACE_CPU,
         pixel_format: abi::PIXEL_RGBA8,
@@ -157,7 +200,12 @@ pub(crate) unsafe fn open(
             let shared = worker_shared;
             let result = catch_unwind(AssertUnwindSafe(|| {
                 let pump = CommandPump::new(receiver, Duration::from_millis(8));
-                run(&shared, game, pump, ready, save_root, output)
+                let worker = Worker {
+                    shared: shared.clone(),
+                    #[cfg(not(target_arch = "wasm32"))]
+                    gpu: render::gpu::Hosted::open(host, canvas)?,
+                };
+                run(&worker, game, pump, ready, save_root, output)
             }));
             shared.services.invalidate();
             let failure = match result {
@@ -174,7 +222,8 @@ pub(crate) unsafe fn open(
             shared.state.store(state, Ordering::Release);
         })
         .map_err(|_| "could not start script worker")?;
-    let session = Session {
+    let mut session = Session {
+        hosted: false,
         callback,
         replies: Default::default(),
         shared,
@@ -184,7 +233,8 @@ pub(crate) unsafe fn open(
         commands,
         worker,
     };
-    if startup.recv().is_err() || session.shared.services.is_cancelled() {
+    let hosted = startup.recv();
+    if hosted.is_err() || session.shared.services.is_cancelled() {
         session.cancel();
         session
             .worker
@@ -199,6 +249,17 @@ pub(crate) unsafe fn open(
             None => "session cancelled".into(),
         });
     }
+    session.hosted = hosted.unwrap();
+    if session.hosted {
+        session.surface.raster = abi::Extent {
+            width: raster.width,
+            height: raster.height,
+        };
+        session.surface.stride = u64::from(raster.width) * 4;
+    } else {
+        session.canvas = StageCanvas::new(extent, extent).map_err(|_| "invalid logical extent")?;
+    }
+    let surface = session.surface;
     Ok(abi::OpenResult {
         session: Box::into_raw(Box::new(session)).cast(),
         context_epoch: INITIAL_CONTEXT,
@@ -224,7 +285,7 @@ fn refresh_line_input(command: &mut Option<Command>, generation: u64, first: &mu
 }
 
 fn publish_frame(
-    shared: &Shared,
+    shared: &Worker,
     start: Instant,
     generation: &mut u64,
     pixels: Arc<Vec<u8>>,
@@ -232,6 +293,10 @@ fn publish_frame(
     *generation = generation
         .checked_add(1)
         .ok_or("frame generation overflow")?;
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(gpu) = &shared.gpu {
+        gpu.publish(*generation, &pixels)?;
+    }
     *shared.published.lock().unwrap() = Some(Published {
         generation: *generation,
         timestamp_ns: u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX),
@@ -252,10 +317,10 @@ fn prepare_load(
     game: &mut Game,
     id: u32,
     music: &mut Music,
-    shared: &Shared,
+    shared: &Worker,
 ) -> Result<Prepared, String> {
     let (script, slot) = storage.load(game, id)?;
-    let mut renderer = Renderer::new(&game.root, game.dialect)?;
+    let mut renderer = shared.renderer(game)?;
     let scene = SceneState::from_slot(&slot)?;
     scene.restore_layers(&mut renderer, &slot)?;
     // Audio stages both decoded tracks before retiring the old output queue.
@@ -270,6 +335,7 @@ fn prepare_load(
 
 // Prepare the exact suspended UI before replacing any live audio or state.
 fn prepare_omega_renderer(
+    shared: &Worker,
     game: &Game,
     script: &crate::Script,
     slot: &system_omega::save::Record,
@@ -280,7 +346,7 @@ fn prepare_omega_renderer(
     vm.restore_omega(&script.name, slot).map_err(fault)?;
     let event = vm.run(0).map_err(fault)?;
     let state = vm.omega_state().ok_or("missing Omega state")?;
-    let mut candidate = Renderer::new(&game.root, Dialect::O1)?;
+    let mut candidate = shared.renderer(game)?;
     candidate.omega_present(&state.stage, script.encoding, now)?;
     if matches!(event, Event::Text(..)) {
         candidate.omega_page(&state.stage, vm.history(), script.encoding)?;
@@ -295,10 +361,10 @@ fn prepare_omega_renderer(
 }
 
 fn run(
-    shared: &Shared,
+    shared: &Worker,
     mut game: Game,
     mut pump: CommandPump<Command>,
-    ready: SyncSender<()>,
+    ready: SyncSender<bool>,
     save_root: Option<std::path::PathBuf>,
     mut output: Output,
 ) -> Result<(), String> {
@@ -327,6 +393,15 @@ fn run(
     } else {
         None
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(gpu) = &shared.gpu {
+        if let Some(title) = &mut title {
+            title.gpu = Some(gpu.title());
+        }
+        if let Some(title) = &mut e1_title {
+            title.gpu = Some(gpu.title());
+        }
+    }
     let mut e1_extra = None;
     let mut e1_catalog = None;
     let mut omega_gallery = None;
@@ -348,7 +423,7 @@ fn run(
         let mut replay_flag = None;
         let mut script = if title.is_some() || e1_title.is_some() {
             if let Some(signal) = ready.take()
-                && signal.send(()).is_err()
+                && signal.send(shared.hosted()).is_err()
             {
                 return Ok(());
             }
@@ -410,14 +485,14 @@ fn run(
                 None => system_omega::control::State::load(&storage.directory)
                     .map_err(|_| "invalid Omega config")?,
             };
-            let mut renderer = Renderer::new(&game.root, dialect)?;
+            let mut renderer = shared.renderer(&game)?;
             music.omega_gains(&state, &[]);
             controls.omega_playback = Playback::Manual;
             let mut intro = ready.is_some();
             if let Some(signal) = ready.take() {
                 let initial = system_omega::opening::Opening::default().frame().unwrap();
                 renderer.omega_opening(initial)?;
-                if signal.send(()).is_err() {
+                if signal.send(shared.hosted()).is_err() {
                     return Ok(());
                 }
             }
@@ -446,7 +521,8 @@ fn run(
                         if let Ok(slot) = system_omega::save::Record::load(&storage.directory, id)
                             && matches!(slot.state(), 3 | 7)
                             && let Ok(loaded) = game.script(slot.script())
-                            && let Ok(candidate) = prepare_omega_renderer(&game, &loaded, &slot, 0)
+                            && let Ok(candidate) =
+                                prepare_omega_renderer(shared, &game, &loaded, &slot, 0)
                             && music
                                 .restore_omega_audio(
                                     &game.root,
@@ -487,7 +563,7 @@ fn run(
         }
         let (mut scene, mut renderer) = match presentation {
             Some(prepared) => prepared,
-            None => (SceneState::default(), Renderer::new(&game.root, dialect)?),
+            None => (SceneState::default(), shared.renderer(&game)?),
         };
         controls.epsilon_playback = Default::default();
         let mut narration = render::narration::Narration::default();
@@ -1396,6 +1472,7 @@ fn run(
                                 && (which == LOAD_BIT || front.confirm_omega_load(&mut renderer)?)
                                 && let Ok(loaded) = game.script(slot.script())
                                 && let Ok(candidate) = prepare_omega_renderer(
+                                    shared,
                                     &game,
                                     &loaded,
                                     &slot,
@@ -2599,7 +2676,11 @@ unsafe extern "C" fn frame(
                 release: None,
             },
         };
-        if let Some(frame) = shared.published.lock().unwrap().as_ref() {
+        // Keep the native pixels for VM effects and saves. Publishing both transports
+        // for one session would race the Manager scene mailbox.
+        if !session.hosted
+            && let Some(frame) = shared.published.lock().unwrap().as_ref()
+        {
             surface.identity.generation = frame.generation;
             surface.timestamp_ns = frame.timestamp_ns;
             if surface.identity == previous {

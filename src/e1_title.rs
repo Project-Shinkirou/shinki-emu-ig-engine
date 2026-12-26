@@ -79,6 +79,8 @@ fn pulse(ms: u32, duration: u32) -> f32 {
 }
 
 pub(crate) struct Title {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) gpu: Option<crate::render::gpu::Title>,
     cpu: HeadlessRenderer,
     commands: Vec<SceneCommand>,
     time: u32,
@@ -132,6 +134,8 @@ impl Title {
         }
         Ok(Self {
             cpu,
+            #[cfg(not(target_arch = "wasm32"))]
+            gpu: None,
             commands,
             time: 0,
             returning: false,
@@ -334,8 +338,13 @@ impl Title {
             }
         }
         let frame = self.cpu.capture_frame(c).map_err(|e| e.to_string())?;
+        let pixels = Arc::new(frame.bytes);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(gpu) = &mut self.gpu {
+            gpu.capture(&pixels, c);
+        }
         c.clear();
-        Ok(Arc::new(frame.bytes))
+        Ok(pixels)
     }
 }
 

@@ -1,4 +1,6 @@
 //! Epsilon and Omega layer composition and script text.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod gpu;
 mod layers;
 pub(crate) mod omega_slots;
 mod omega_title;
@@ -314,6 +316,8 @@ pub(crate) struct Renderer {
     textures: TextureCache,
     text: Option<Text>,
     cpu: HeadlessRenderer,
+    #[cfg(not(target_arch = "wasm32"))]
+    gpu: Option<gpu::Recorder>,
 }
 
 impl Renderer {
@@ -370,6 +374,8 @@ impl Renderer {
                 .map_err(|error| error.to_string())?,
             text: None,
             cpu,
+            #[cfg(not(target_arch = "wasm32"))]
+            gpu: None,
         })
     }
 
@@ -818,21 +824,26 @@ impl Renderer {
                     if encoding == encoding_rs::UTF_8 {
                         rows.push(text.region(bytes, encoding, RectI::new(340, 572, 870, 125))?);
                     } else {
-                        system_omega::scene::horizontal_row(bytes, 340, 572, |chunk, x, y, size| {
-                            if blank_line(chunk, encoding) {
-                                return Ok(());
-                            }
-                            let mut part = text.region(
-                                chunk,
-                                encoding,
-                                RectI::new(x, y, u32::from(size) + 12, u32::from(size) + 12),
-                            )?;
-                            part.request.key = format!("omega-h-{}", rows.len());
-                            part.request.constraint.font_size = f32::from(size);
-                            part.request.constraint.line_height = f32::from(size);
-                            rows.push(part);
-                            Ok(())
-                        })?;
+                        system_omega::scene::horizontal_row(
+                            bytes,
+                            340,
+                            572,
+                            |chunk, x, y, size| {
+                                if blank_line(chunk, encoding) {
+                                    return Ok(());
+                                }
+                                let mut part = text.region(
+                                    chunk,
+                                    encoding,
+                                    RectI::new(x, y, u32::from(size) + 12, u32::from(size) + 12),
+                                )?;
+                                part.request.key = format!("omega-h-{}", rows.len());
+                                part.request.constraint.font_size = f32::from(size);
+                                part.request.constraint.line_height = f32::from(size);
+                                rows.push(part);
+                                Ok(())
+                            },
+                        )?;
                     }
                 }
                 (rows, 140)
@@ -1401,8 +1412,14 @@ impl Renderer {
             }
             Some(frame)
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let draws = self.gpu.as_ref().map(|_| gpu::Plan::from_sprites(&commands));
         let pixels = Arc::unwrap_or_clone(self.capture(commands)?);
         let next = TextureFrame::from_vec(1280, 720, pixels).map_err(|e| e.to_string())?;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(draws) = draws {
+            self.planes.front_plan = draws.map(|plan| plan.bind(&next));
+        }
         self.omega_portrait = portrait;
         self.omega_motion.set_sizes(sizes);
         Ok(std::mem::replace(&mut self.planes.front, next))
@@ -1754,10 +1771,16 @@ impl Renderer {
         for resource_id in to_release {
             out.push(SceneCommand::ReleaseResource { resource_id });
         }
-        self.cpu
+        let frame = self
+            .cpu
             .capture_frame(&out)
-            .map(|frame| Arc::new(frame.bytes))
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        let pixels = Arc::new(frame.bytes);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(gpu) = &mut self.gpu {
+            gpu.capture(&pixels, &out, self.planes.front_plan.as_ref());
+        }
+        Ok(pixels)
     }
 }
 

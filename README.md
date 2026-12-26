@@ -1,6 +1,6 @@
 # Shinki IG Engine
 
-`ig-engine` 生成一个动态库，通过 `MultiCoreV1` 注册 `system-epsilon` 和 `system-omega`。两个引擎 crate 分别处理版本识别和指令差异，`ig-resources` 提供资源读取，根 crate 提供宿主会话和公共 VM。当前尚未通过全路线验收。详见 [开发进度与覆盖记录](docs/coverage/index.md) 和 [静态分析与测试交接](docs/coverage/qa.md)。
+`ig-engine` 生成一个动态库，通过 `MultiCoreV1` 注册 `system-epsilon` 和 `system-omega`。两个引擎 crate 分别处理版本识别和指令差异，`ig-resources` 提供资源读取，根 crate 提供宿主会话和公共 VM。当前尚未通过全路线验收。原生 GPU 输出范围见[宿主场景与素材超分](docs/coverage/gpu-scene.md)。详见 [开发进度与覆盖记录](docs/coverage/index.md) 和 [静态分析与测试交接](docs/coverage/qa.md)。
 
 `inspect` 只检查脚本、系统和背景图包索引，不缓存脚本正文。运行时优先读取 `script/` 下的同名脚本，文件存在但无效时直接报错。检查工具只读；运行时已接入存档与进度写入。测试时使用独立副本和私有存档目录。
 

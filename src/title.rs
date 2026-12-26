@@ -17,6 +17,8 @@ const WHITE: [u8; 4] = [255; 4];
 type Frame = Arc<Vec<u8>>;
 
 pub(crate) struct Title {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) gpu: Option<crate::render::gpu::Title>,
     menu: Menu,
     cpu: HeadlessRenderer,
     commands: Vec<SceneCommand>,
@@ -68,6 +70,8 @@ impl Title {
         Ok(Self {
             menu,
             cpu,
+            #[cfg(not(target_arch = "wasm32"))]
+            gpu: None,
             commands,
             previous: None,
             backdrop: None,
@@ -81,6 +85,10 @@ impl Title {
         if self.menu.reenter(config).map_err(|e| e.to_string())? {
             let mut replacement = Self::with_config(root, Some(config))?;
             replacement.menu.resume();
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                replacement.gpu = self.gpu.take();
+            }
             *self = replacement;
         }
         self.previous = None;
@@ -245,9 +253,14 @@ impl Title {
             c.append(&mut self.snow.sprites);
         }
         let frame = self.cpu.capture_frame(c).map_err(|e| e.to_string())?;
+        let pixels = Arc::new(frame.bytes);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(gpu) = &mut self.gpu {
+            gpu.capture(&pixels, c);
+        }
         self.snow.sprites.extend(c.drain(layers..));
         c.clear();
-        Ok((Some(Arc::new(frame.bytes)), action))
+        Ok((Some(pixels), action))
     }
 }
 

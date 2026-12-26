@@ -23,7 +23,7 @@ pub(super) enum Destination {
 }
 
 pub(super) struct Front<'a> {
-    pub shared: &'a Shared,
+    pub shared: &'a Worker,
     pub pump: &'a mut CommandPump<Command>,
     pub game: &'a Game,
     pub storage: &'a Storage,

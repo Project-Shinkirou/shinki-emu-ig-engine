@@ -64,7 +64,21 @@ impl Planes {
                     } else {
                         self.placement[slot] = Some([pose.x, 0]);
                         let body = &self.actors[slot].as_ref().unwrap().body;
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let plan = self.front_plan.take().and_then(|s| s.take_for(&self.front));
                         commit(&mut self.front, body, pose);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let Some(mut plan) = plan {
+                            let [x, y] = origin(pose, body);
+                            plan.sprite(
+                                body,
+                                None,
+                                RectI::new(x, y, body.width, body.height),
+                                f32::from(pose.alpha) / 255.,
+                                BlendMode::Alpha,
+                            );
+                            self.front_plan = Some(plan.bind(&self.front));
+                        }
                     }
                     dirty = true;
                     None
