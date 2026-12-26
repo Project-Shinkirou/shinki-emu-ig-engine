@@ -1,0 +1,6 @@
+{
+  "target": "wasm32-unknown-emscripten",
+  "descriptor": ".shinki/web/web.json",
+  "features": [],
+  "prepare": true
+}

@@ -1,0 +1,28 @@
+{
+  "plugin_id": "shinki.emu.ig-engine",
+  "display_name": "Shinki IG Engine",
+  "version": "0.1.2",
+  "license": "GPL-3.0-only",
+  "licenses": [
+    ".shinki/OFL-NotoSans.txt",
+    "LICENSE"
+  ],
+  "abi_layout": "53484b4900040002",
+  "target": "wasm32-unknown-emscripten",
+  "requiresSharedMemory": true,
+  "crate": "bindings",
+  "userFiles": [
+    "save/",
+    "savecn/"
+  ],
+  "implementations": [
+    {
+      "plugin_id": "shinki.emu.system-epsilon",
+      "family_id": "system-epsilon"
+    },
+    {
+      "plugin_id": "shinki.emu.system-omega",
+      "family_id": "system-omega"
+    }
+  ]
+}

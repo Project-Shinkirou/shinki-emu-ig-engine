@@ -17,8 +17,8 @@ crate-type = ["rlib", "cdylib"]
 
 [workspace.dependencies]
 ig-resources = { path = "crates/ig-resources" }
-shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "e97af2271ee7f16e79d941269386daa52d8925de" }
-shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "e97af2271ee7f16e79d941269386daa52d8925de", default-features = false, features = ["archive"] }
+shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58c45a6cea4fc0e937c036cde498be9bc2026dd7" }
+shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58c45a6cea4fc0e937c036cde498be9bc2026dd7", default-features = false, features = ["archive", "emscripten-pthreads"] }
 
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
@@ -36,4 +36,4 @@ shinki-emu-sdk = { workspace = true, features = [
 ] }
 
 [build-dependencies]
-shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "e97af2271ee7f16e79d941269386daa52d8925de" }
+shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58c45a6cea4fc0e937c036cde498be9bc2026dd7" }

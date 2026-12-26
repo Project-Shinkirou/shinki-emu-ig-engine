@@ -2504,7 +2504,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-abi"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e97af2271ee7f16e79d941269386daa52d8925de#e97af2271ee7f16e79d941269386daa52d8925de"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58c45a6cea4fc0e937c036cde498be9bc2026dd7#58c45a6cea4fc0e937c036cde498be9bc2026dd7"
 dependencies = [
  "tracing",
  "tracing-log",
@@ -2514,7 +2514,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-build"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e97af2271ee7f16e79d941269386daa52d8925de#e97af2271ee7f16e79d941269386daa52d8925de"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58c45a6cea4fc0e937c036cde498be9bc2026dd7#58c45a6cea4fc0e937c036cde498be9bc2026dd7"
 dependencies = [
  "anyhow",
  "cc",
@@ -2536,7 +2536,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-input"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e97af2271ee7f16e79d941269386daa52d8925de#e97af2271ee7f16e79d941269386daa52d8925de"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58c45a6cea4fc0e937c036cde498be9bc2026dd7#58c45a6cea4fc0e937c036cde498be9bc2026dd7"
 dependencies = [
  "shinki-emu-abi",
 ]
@@ -2544,7 +2544,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-resources"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e97af2271ee7f16e79d941269386daa52d8925de#e97af2271ee7f16e79d941269386daa52d8925de"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58c45a6cea4fc0e937c036cde498be9bc2026dd7#58c45a6cea4fc0e937c036cde498be9bc2026dd7"
 dependencies = [
  "lru",
 ]
@@ -2552,7 +2552,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-sdk"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e97af2271ee7f16e79d941269386daa52d8925de#e97af2271ee7f16e79d941269386daa52d8925de"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58c45a6cea4fc0e937c036cde498be9bc2026dd7#58c45a6cea4fc0e937c036cde498be9bc2026dd7"
 dependencies = [
  "cc",
  "image",

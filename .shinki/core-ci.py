@@ -42,6 +42,10 @@ def corekit_fonts(target):
     return fonts
 
 
+def web_environment():
+    return {"IG_COREKIT_FONTS": str(corekit_fonts("wasm32-unknown-emscripten"))}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', required=True)
