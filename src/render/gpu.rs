@@ -24,6 +24,19 @@ pub(crate) struct Hosted {
     residency: RefCell<SceneTextureResidency>,
 }
 
+// Keep the logical frame alive for the upload. Arc::make_mut on the
+// producer side still detaches pending frames before editing pixels.
+fn transient_frame(width: u32, height: u32, pixels: &Arc<Vec<u8>>) -> Result<TextureFrame, String> {
+    let owner =
+        roukaku_byte_source::OwnedByteBuffer::from_owner(Arc::clone(pixels), |v| v.as_slice());
+    TextureFrame::from_buffer(
+        width,
+        height,
+        roukaku_media_core::OwnedPixelBuffer::from_owned(owner),
+    )
+    .map_err(|e| e.to_string())
+}
+
 impl Hosted {
     pub(crate) fn title(&self) -> Title {
         Title {
@@ -71,9 +84,7 @@ impl Hosted {
         if plan.draws.is_empty() {
             // Movie frames, CPU-only transitions, and native menu effects are
             // transient. Never register the flattened image as a game asset.
-            let frame =
-                TextureFrame::from_vec(logical.width, logical.height, pixels.as_ref().clone())
-                    .map_err(|e| e.to_string())?;
+            let frame = transient_frame(logical.width, logical.height, pixels)?;
             plan.sprite(
                 &frame,
                 None,
@@ -364,6 +375,17 @@ mod tests {
     use super::*;
     use roukaku_media_core::Extent2D;
     use shinki_emu_sdk::gpu_scene::register_scaled_assets;
+
+    #[test]
+    fn transient_frame_retains_pixels_and_checks_dimensions() {
+        let mut pixels = Arc::new(vec![1, 2, 3, 4, 5, 6, 7, 8]);
+        assert!(transient_frame(2, 2, &pixels).is_err());
+        let frame = transient_frame(2, 1, &pixels).unwrap();
+        assert_eq!(frame.rgba8.allocation_ptr(), pixels.as_ptr());
+        Arc::make_mut(&mut pixels)[0] = 99;
+        drop(pixels);
+        assert_eq!(frame.rgba8.as_slice(), &[1, 2, 3, 4, 5, 6, 7, 8]);
+    }
 
     #[test]
     fn logical_input_and_full_raster_share_the_same_transform() {
