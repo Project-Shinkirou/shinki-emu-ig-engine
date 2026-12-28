@@ -28,6 +28,7 @@ mod slots;
 mod staff;
 mod text_output;
 mod title;
+mod vfs;
 pub mod vm;
 
 pub use ig_resources::{Archive, Layout, inspect};

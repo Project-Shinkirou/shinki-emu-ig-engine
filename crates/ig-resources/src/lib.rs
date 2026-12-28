@@ -201,8 +201,8 @@ fn iga(mut r: impl Read, len: u64) -> io::Result<Index> {
 }
 
 /// Raw archive by default. Runtime image banks opt into loose overrides.
-pub struct Archive {
-    file: File,
+pub struct Archive<R = File> {
+    file: R,
     index: Index,
     iga: bool,
     images: Option<ImageDirectory>,
@@ -215,18 +215,20 @@ struct ImageDirectory {
 }
 
 /// Decoded archive or loose-file stream.
-pub enum Entry<'a> {
-    Plain(io::Take<&'a mut File>),
+pub enum Entry<'a, R = File> {
+    Loose(io::Take<&'a mut File>),
+    Plain(io::Take<&'a mut R>),
     IgaV2 {
-        inner: io::Take<&'a mut File>,
+        inner: io::Take<&'a mut R>,
         offset: u64,
     },
     Decoded(Cursor<Vec<u8>>),
 }
 
-impl Entry<'_> {
+impl<R> Entry<'_, R> {
     pub fn limit(&self) -> u64 {
         match self {
+            Self::Loose(inner) => inner.limit(),
             Self::Plain(inner) | Self::IgaV2 { inner, .. } => inner.limit(),
             Self::Decoded(cursor) => {
                 (cursor.get_ref().len() as u64).saturating_sub(cursor.position())
@@ -235,9 +237,10 @@ impl Entry<'_> {
     }
 }
 
-impl Read for Entry<'_> {
+impl<R: Read> Read for Entry<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
+            Self::Loose(inner) => inner.read(buf),
             Self::Plain(inner) => inner.read(buf),
             Self::IgaV2 { inner, offset } => {
                 // Himorogi.dll 1001C4B0 / 1001B100: IGA v2 XORs logical byte i with (i + 2) & 0xFF.
@@ -546,25 +549,8 @@ fn decode_bwt(src: &[u8]) -> io::Result<Vec<u8>> {
 
 impl Archive {
     pub fn open(root: &Path, name: &str) -> io::Result<Self> {
-        let iga_mode = match name.rsplit_once('.') {
-            Some((_, ext)) if ext.eq_ignore_ascii_case("iga") => true,
-            Some((_, ext)) if ext.eq_ignore_ascii_case("dat") => false,
-            _ => return Err(invalid()),
-        };
-        let mut file = File::open(resolve_game_file(root, name).map_err(|_| invalid())?)?;
-        let len = file.metadata()?.len();
-        let r = BufReader::new(&mut file);
-        let index = if iga_mode {
-            iga(r, len)?
-        } else {
-            pack(r, len)?
-        };
-        Ok(Self {
-            file,
-            index,
-            iga: iga_mode,
-            images: None,
-        })
+        let file = File::open(resolve_game_file(root, name).map_err(|_| invalid())?)?;
+        Self::from_reader(name, file)
     }
 
     pub fn open_images(root: &Path, name: &str) -> io::Result<Self> {
@@ -583,6 +569,31 @@ impl Archive {
             });
         }
         Ok(bank)
+    }
+}
+
+impl<R: Read + Seek> Archive<R> {
+    /// Parse either an OS file or a seekable host-granted tree resource.
+    pub fn from_reader(name: &str, mut file: R) -> io::Result<Self> {
+        let iga_mode = match name.rsplit_once('.') {
+            Some((_, ext)) if ext.eq_ignore_ascii_case("iga") => true,
+            Some((_, ext)) if ext.eq_ignore_ascii_case("dat") => false,
+            _ => return Err(invalid()),
+        };
+        let len = file.seek(SeekFrom::End(0))?;
+        file.rewind()?;
+        let r = BufReader::new(&mut file);
+        let index = if iga_mode {
+            iga(r, len)?
+        } else {
+            pack(r, len)?
+        };
+        Ok(Self {
+            file,
+            index,
+            iga: iga_mode,
+            images: None,
+        })
     }
 
     pub fn script_name(&self, field: &mut [u8]) -> io::Result<&[u8]> {
@@ -615,7 +626,7 @@ impl Archive {
         self.index.files.keys().map(Vec::as_slice)
     }
 
-    pub fn entry(&mut self, name: &[u8]) -> io::Result<Entry<'_>> {
+    pub fn entry(&mut self, name: &[u8]) -> io::Result<Entry<'_, R>> {
         if let Some(images) = &mut self.images {
             let leaf = std::str::from_utf8(name).map_err(|_| invalid())?;
             if !leaf.is_ascii()
@@ -634,7 +645,9 @@ impl Archive {
                     if !metadata.is_file() || metadata.len() == 0 {
                         return Err(invalid());
                     }
-                    return Ok(Entry::Plain(images.current.insert(file).take(metadata.len())));
+                    return Ok(Entry::Loose(
+                        images.current.insert(file).take(metadata.len()),
+                    ));
                 }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e),
@@ -645,11 +658,35 @@ impl Archive {
             .files
             .get(&name.to_ascii_lowercase())
             .ok_or(io::ErrorKind::NotFound)?;
-        self.file.seek(SeekFrom::Start(span.pos))?;
-        if self.iga {
+        Self::bank_entry(&mut self.file, span, self.iga, 0)
+    }
+
+    /// Read an uncompressed archive member without loading its prefix. Coded
+    /// PACKDAT members return None so the caller can cache their decoded bytes.
+    pub fn read_range(
+        &mut self,
+        name: &[u8],
+        offset: u64,
+        dst: &mut [u8],
+    ) -> io::Result<Option<usize>> {
+        let span = self.index.files.get(name).ok_or(io::ErrorKind::NotFound)?;
+        if offset >= span.unpacked {
+            return Ok(Some(0));
+        }
+        if !self.iga && span.flags & 0x00ff_ffff != 0 {
+            return Ok(None);
+        }
+        Self::bank_entry(&mut self.file, *span, self.iga, offset)?
+            .read(dst)
+            .map(Some)
+    }
+
+    fn bank_entry(file: &mut R, span: Span, iga: bool, offset: u64) -> io::Result<Entry<'_, R>> {
+        file.seek(SeekFrom::Start(span.pos + offset))?;
+        if iga {
             return Ok(Entry::IgaV2 {
-                inner: (&mut self.file).take(span.packed),
-                offset: 0,
+                inner: file.take(span.packed - offset),
+                offset,
             });
         }
         if span.flags & 0x00ff_ffff != 0 {
@@ -657,11 +694,11 @@ impl Archive {
                 return Err(invalid());
             }
             let mut raw = vec![0u8; span.packed as usize];
-            self.file.read_exact(&mut raw)?;
+            file.read_exact(&mut raw)?;
             let decoded = decode_packdat(raw, span.flags, span.unpacked)?;
             return Ok(Entry::Decoded(Cursor::new(decoded)));
         }
-        Ok(Entry::Plain((&mut self.file).take(span.packed)))
+        Ok(Entry::Plain(file.take(span.packed - offset)))
     }
 }
 

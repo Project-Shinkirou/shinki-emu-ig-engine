@@ -316,6 +316,7 @@ unsafe extern "C" fn extension<const I: usize>(
         return abi::INVALID_ARGUMENT;
     };
     let table = match name {
+        abi::VFS_EXTENSION if I < ROUTER => ptr::from_ref(&crate::vfs::TABLES[I]).cast(),
         abi::MULTI_CORE_EXTENSION if I == ROUTER => ptr::from_ref(&DIRECTORY.0).cast(),
         abi::PROBE_EXTENSION => ptr::from_ref(&PROBES[I]).cast(),
         abi::DIAGNOSTICS_EXTENSION => ptr::from_ref(&DIAGNOSTICS).cast(),
@@ -344,6 +345,14 @@ const fn api<const I: usize>() -> abi::CoreApi {
     }
 }
 static APIS: [abi::CoreApi; 3] = [api::<0>(), api::<1>(), api::<ROUTER>()];
+
+#[test]
+fn vfs_logical_tables() {
+    for (index, api) in APIS.iter().enumerate() {
+        let table = unsafe { api.table::<abi::VfsV1>(abi::VFS_EXTENSION, abi::VfsV1::HEADER) }.unwrap();
+        assert_eq!(table.is_some_and(|table| table.valid()), index < ROUTER);
+    }
+}
 
 /// # Safety
 /// `out` must be null or writable for one API pointer.

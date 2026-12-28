@@ -17,8 +17,8 @@ crate-type = ["rlib", "cdylib"]
 
 [workspace.dependencies]
 ig-resources = { path = "crates/ig-resources" }
-shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "91fd68a72d7d2c2f30826a986572f6d21a23a401" }
-shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "91fd68a72d7d2c2f30826a986572f6d21a23a401", default-features = false, features = ["archive", "emscripten-pthreads"] }
+shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "df6b96652c9a7f23f2545df878a3d6420396ad05" }
+shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "df6b96652c9a7f23f2545df878a3d6420396ad05", default-features = false, features = ["archive", "emscripten-pthreads"] }
 
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
@@ -32,7 +32,7 @@ system-omega = { path = "crates/system-omega" }
 shinki-emu-abi = { workspace = true, features = ["diagnostic-bridge"] }
 shinki-emu-sdk = { workspace = true, features = [
     "cache", "runtime", "storage", "text", "image", "audio", "video",
-    "audio-converter",
+    "audio-converter", "vfs",
 ] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -41,4 +41,4 @@ roukaku-byte-source = { git = "https://github.com/Project-Shinkirou/RoukakuEngin
 roukaku-platform = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "0ab1e4b5dbee880bc13bc37de6c20844b2688534" }
 
 [build-dependencies]
-shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "91fd68a72d7d2c2f30826a986572f6d21a23a401" }
+shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "df6b96652c9a7f23f2545df878a3d6420396ad05" }
