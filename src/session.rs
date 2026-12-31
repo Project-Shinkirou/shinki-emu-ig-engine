@@ -2586,21 +2586,21 @@ pub(crate) unsafe extern "C" fn input(
     boundary(error, || {
         let session = unsafe { session_ref(handle) }?;
         let source = unsafe { abi::borrowed_array(events, count, 1024) }.map_err(invalid)?;
-        let generation = session
+        let latest = session
             .shared
             .published
             .lock()
             .unwrap()
             .as_ref()
             .map_or(0, |p| p.generation);
-        if source.iter().any(|event| {
-            matches!(
-                event.kind,
-                abi::INPUT_POINTER_MOVE | abi::INPUT_POINTER_BUTTON
-            ) && event.displayed.generation != generation
-        }) {
-            return Err(invalid(abi::STALE_CONTEXT));
-        }
+        let generation = pointer_input_generation(
+            source,
+            latest,
+            session.shared.services.session,
+            session.hosted,
+        )
+        .map_err(invalid)?
+        .unwrap_or(latest);
         let events =
             unsafe { native_input::translate(&session.shared.services, &session.canvas, source) }
                 .map_err(invalid)?;
@@ -2609,6 +2609,36 @@ pub(crate) unsafe extern "C" fn input(
         }
         Ok(())
     })
+}
+
+fn pointer_input_generation(
+    source: &[abi::InputEvent],
+    latest: u64,
+    session_epoch: u64,
+    hosted: bool,
+) -> Result<Option<u64>, abi::Status> {
+    let mut displayed = None;
+    for event in source {
+        if !matches!(
+            event.kind,
+            abi::INPUT_POINTER_MOVE | abi::INPUT_POINTER_BUTTON
+        ) {
+            continue;
+        }
+        if event.displayed.session_epoch != session_epoch
+            || event.displayed.output_epoch != OUTPUT_EPOCH
+            || event.displayed.generation == 0
+            || (!hosted && event.displayed.generation > latest)
+        {
+            return Err(abi::STALE_CONTEXT);
+        }
+        displayed = Some(
+            displayed.map_or(event.displayed.generation, |current: u64| {
+                current.max(event.displayed.generation)
+            }),
+        );
+    }
+    Ok(displayed)
 }
 
 pub(crate) unsafe extern "C" fn state(
@@ -2768,6 +2798,66 @@ pub(crate) static PAUSE: abi::SessionPauseV1 = abi::SessionPauseV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pointer_input_accepts_the_displayed_frame_not_only_the_latest() {
+        let pointer = |generation| abi::InputEvent {
+            kind: abi::INPUT_POINTER_MOVE,
+            pressed: 0,
+            repeat: 0,
+            button: 0,
+            physical_key: abi::Bytes::EMPTY,
+            logical_key: abi::Bytes::EMPTY,
+            x: 1.0,
+            y: 2.0,
+            displayed: abi::FrameIdentity {
+                session_epoch: 7,
+                output_epoch: OUTPUT_EPOCH,
+                generation,
+            },
+            window: abi::WindowState {
+                drawable_width: 800,
+                drawable_height: 600,
+                scale_factor: 1.0,
+                focused: 1,
+                suspended: 0,
+            },
+        };
+        assert_eq!(
+            pointer_input_generation(&[pointer(9)], 12, 7, false),
+            Ok(Some(9))
+        );
+        assert_eq!(
+            pointer_input_generation(&[pointer(9), pointer(11)], 12, 7, false),
+            Ok(Some(11))
+        );
+        assert_eq!(
+            pointer_input_generation(&[pointer(13)], 12, 7, true),
+            Ok(Some(13))
+        );
+        assert_eq!(
+            pointer_input_generation(&[pointer(13)], 12, 7, false),
+            Err(abi::STALE_CONTEXT)
+        );
+        let mut stale = pointer(9);
+        stale.displayed.generation = 0;
+        assert_eq!(
+            pointer_input_generation(&[stale], 12, 7, false),
+            Err(abi::STALE_CONTEXT)
+        );
+        let mut other_session = pointer(9);
+        other_session.displayed.session_epoch = 6;
+        assert_eq!(
+            pointer_input_generation(&[other_session], 12, 7, false),
+            Err(abi::STALE_CONTEXT)
+        );
+        let mut other_output = pointer(9);
+        other_output.displayed.output_epoch = 2;
+        assert_eq!(
+            pointer_input_generation(&[other_output], 12, 7, false),
+            Err(abi::STALE_CONTEXT)
+        );
+    }
 
     #[test]
     fn epsilon_fade_in_distinguishes_ctrl_and_unread_text() {
